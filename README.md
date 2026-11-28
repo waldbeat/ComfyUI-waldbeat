@@ -54,6 +54,9 @@ Standard ComfyUI node: `model` in → `model` out. Replaces a chain of LoRA load
 
 ## Changelog
 
+**1.0.3**
+- Fix (Torch): with several active LoRAs the KSampler could fail on the second run with `TypeError: 'NoneType' object is not callable`. The 1.0.2 fix registered each LoRA separately; ComfyUI removes them in the same order it added them, which broke the chain of LoRA hooks. All LoRAs of the node are now registered as one stack that is removed in reverse order. Please update from 1.0.2.
+
 **1.0.2**
 - Fix (Torch): with more than one active LoRA only the **last** one was applied. ComfyUI stores bypass LoRAs under one fixed key (`bypass_lora`), so every further LoRA overwrote the previous one. Each LoRA now gets its own key, all active LoRAs work together. The MLX loader was not affected.
 

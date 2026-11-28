@@ -2,6 +2,7 @@ import json
 import os
 
 import comfy.sd
+import comfy.patcher_extension
 import comfy.utils
 import folder_paths
 
@@ -17,6 +18,23 @@ def _load(path):
     _CACHE[path] = (mtime, lora)
     return lora
 
+
+
+def _stack_injections(injections):
+    """One PatcherInjection for several bypass LoRAs: inject in order, eject in REVERSE order.
+    ComfyUI ejects injections in insertion order; with nested bypass hooks that would
+    restore a stale forward and break the chain ('NoneType' object is not callable)."""
+    injections = list(injections)
+
+    def inject(model_patcher):
+        for inj in injections:
+            inj.inject(model_patcher)
+
+    def eject(model_patcher):
+        for inj in reversed(injections):
+            inj.eject(model_patcher)
+
+    return comfy.patcher_extension.PatcherInjection(inject=inject, eject=eject)
 
 class LoraStackBypass:
     """Stack of LoRAs applied in bypass mode (no weight patching -> no re-calculation on change)."""
@@ -43,6 +61,8 @@ class LoraStackBypass:
         except Exception:
             rows = []
         used = set(_CACHE)
+        # keep bypass hooks that an upstream loader may already have added
+        stacked = list(model.get_injections("bypass_lora") or []) if model is not None else []
         for row in rows:
             name, strength = row.get("lora"), float(row.get("strength", 1.0))
             if not row.get("on", True) or not name or strength == 0:
@@ -53,13 +73,14 @@ class LoraStackBypass:
                 continue
             used.discard(path)
             model, _ = comfy.sd.load_bypass_lora_for_models(model, None, _load(path), strength, 0)
-            # Core always stores bypass hooks under the key "bypass_lora", so every further
-            # LoRA would overwrite the previous one -> only the last LoRA was active.
-            # Move each LoRA's hooks to its own key so all of them stay injected.
-            inj = model.get_injections("bypass_lora") if model is not None else None
+            # Core stores bypass hooks under the fixed key "bypass_lora" -> each further LoRA
+            # would overwrite the previous one. Collect them and register them as ONE stacked
+            # injection below (inject in order, eject in reverse, so the forward chain stays intact).
+            inj = model.get_injections("bypass_lora")
             if inj:
-                model.remove_injections("bypass_lora")
-                model.set_injections(f"bypass_lora_waldbeat_{len(model.injections)}", inj)
+                stacked = stacked + [i for i in inj if i not in stacked]
+        if model is not None and stacked:
+            model.set_injections("bypass_lora", [_stack_injections(stacked)])
         for p in used:  # drop cached LoRAs no longer in use
             _CACHE.pop(p, None)
         return (model,)
