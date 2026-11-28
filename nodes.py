@@ -53,6 +53,13 @@ class LoraStackBypass:
                 continue
             used.discard(path)
             model, _ = comfy.sd.load_bypass_lora_for_models(model, None, _load(path), strength, 0)
+            # Core always stores bypass hooks under the key "bypass_lora", so every further
+            # LoRA would overwrite the previous one -> only the last LoRA was active.
+            # Move each LoRA's hooks to its own key so all of them stay injected.
+            inj = model.get_injections("bypass_lora") if model is not None else None
+            if inj:
+                model.remove_injections("bypass_lora")
+                model.set_injections(f"bypass_lora_waldbeat_{len(model.injections)}", inj)
         for p in used:  # drop cached LoRAs no longer in use
             _CACHE.pop(p, None)
         return (model,)

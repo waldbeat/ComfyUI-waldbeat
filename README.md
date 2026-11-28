@@ -52,6 +52,17 @@ Standard ComfyUI node: `model` in → `model` out. Replaces a chain of LoRA load
 - Model only: the LoRA is applied to the diffusion model, not to the text encoder (CLIP). Most modern LoRAs (e.g. Krea 2, trained with ai-toolkit / diffusion-pipe) contain no text-encoder weights. Connect your CLIP directly from the loader to the text encoder.
 - Loaded LoRA files are cached by the node, so switching back to a LoRA costs nothing.
 
+## Changelog
+
+**1.0.2**
+- Fix (Torch): with more than one active LoRA only the **last** one was applied. ComfyUI stores bypass LoRAs under one fixed key (`bypass_lora`), so every further LoRA overwrote the previous one. Each LoRA now gets its own key, all active LoRAs work together. The MLX loader was not affected.
+
+**1.0.1**
+- MLX: Kohya-format Krea 2 LoRAs are converted automatically.
+
+**1.0.0**
+- First release: Mega LoRA Loader (MLX + Torch) with Civitai info dialog.
+
 ## Installation
 
 ```
